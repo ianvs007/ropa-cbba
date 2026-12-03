@@ -4,6 +4,8 @@ import { db } from '../db';
 import { jsPDF } from 'jspdf';
 import JsBarcode from 'jsbarcode';
 import { Printer, Filter, Tag, CheckSquare, Square, AlertCircle, Calendar, Wrench } from 'lucide-react';
+import { CLAVE_SUCURSAL_LOCAL, SUCURSAL_LOCAL_DEFAULT } from '../utils/cloudBranchTransfers';
+import { formatearSucursalEtiqueta } from '../utils/etiquetaSucursal';
 
 export default function MassLabeling() {
     const productsDB = useLiveQuery(() => db.products.orderBy('name').toArray(), []) || [];
@@ -12,6 +14,10 @@ export default function MassLabeling() {
     const allBarcodes = useLiveQuery(() => db.barcodes.toArray(), []) || [];
 
     const currency = settings.find(s => s.key === 'currency')?.value || 'Bs.';
+    // Misma identidad de tienda física que /sync (buzón entre sucursales)
+    const sucursalEtiqueta = formatearSucursalEtiqueta(
+        settings.find(s => s.key === CLAVE_SUCURSAL_LOCAL)?.value || SUCURSAL_LOCAL_DEFAULT
+    );
 
     // Mapa con TODOS los barcodes (usado para búsqueda, incluye vendidos)
     const allBarcodesMap = useMemo(() => {
@@ -267,10 +273,21 @@ export default function MassLabeling() {
                 console.error(err);
             }
 
-            // Precio
+            // Precio (un poco más arriba para dejar hueco a la sucursal)
             doc.setFont('helvetica', 'bold');
             doc.setFontSize(9);
             doc.text(`${currency} ${parseFloat(p.price || 0).toFixed(2)}`, x + (L_W / 2), currentY, { align: 'center' });
+
+            // Sucursal local: tipografía chica al pie, lejos de C. CORTO / barras
+            if (sucursalEtiqueta) {
+                doc.setFont('helvetica', 'normal');
+                doc.setFontSize(5);
+                doc.setTextColor(80);
+                const maxAncho = L_W - 4;
+                const lineasSuc = doc.splitTextToSize(sucursalEtiqueta, maxAncho);
+                doc.text(lineasSuc[0], x + (L_W / 2), y + L_H - 2.2, { align: 'center' });
+                doc.setTextColor(0);
+            }
         });
 
         const pdfBlob = doc.output('blob');
