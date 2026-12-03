@@ -432,6 +432,9 @@ export default function SalesHistory() {
                                             {s.clientName && (
                                                 <p className="mt-1.5 pt-1.5 border-t border-pink-50 text-[10px] text-pink-500">Cliente: <b>{s.clientName}</b>{s.clientPhone ? ` — ${s.clientPhone}` : ''}</p>
                                             )}
+                                            {s.description && (
+                                                <p className="mt-1.5 pt-1.5 border-t border-pink-50 text-[10px] text-pink-500 whitespace-pre-wrap">Descripción: <b>{s.description}</b></p>
+                                            )}
                                         </td>
                                         <td className="px-4 py-3 font-bold text-pink-800">
                                             {currency}{s.total?.toFixed(2)}
@@ -474,7 +477,7 @@ export default function SalesHistory() {
                                             <div className="flex items-center gap-2">
                                                 <button onClick={() => {
                                                     const enriched = enrichItems(s.items, s.date);
-                                                    printTicketGlobal(s.id, enriched, s.total, s.paymentMethod || 'historial', montoImpresoRecibido(s), s.change ?? 0, { name: s.sellerName }, s.discount || 0, s.clientName ? { name: s.clientName, phone: s.clientPhone } : null);
+                                                    printTicketGlobal(s.id, enriched, s.total, s.paymentMethod || 'historial', montoImpresoRecibido(s), s.change ?? 0, { name: s.sellerName }, s.discount || 0, s.clientName ? { name: s.clientName, phone: s.clientPhone } : null, s.description || null);
                                                 }} className="text-blue-500 hover:text-blue-700 transition-colors" title="Reimprimir Nota de Venta"><Printer size={15} /></button>
                                                 {user?.role === 'admin' && (
                                                     <button

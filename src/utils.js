@@ -5,7 +5,7 @@ import { db } from './db';
  * Función global para imprimir un ticket de venta
  * Utilizada tanto en el Punto de Venta (POS) como en el Historial de Ventas
  */
-export const printTicketGlobal = async (saleId, cart, total, payment, receivedVal, changeAmount, user, discount = 0, client = null) => {
+export const printTicketGlobal = async (saleId, cart, total, payment, receivedVal, changeAmount, user, discount = 0, client = null, description = null) => {
     // Obtener configuración desde Dexie
     const settingsArr = await db.settings.toArray();
     const settings = {};
@@ -53,6 +53,13 @@ export const printTicketGlobal = async (saleId, cart, total, payment, receivedVa
             ? `Cliente: ${client.name}   Cel: ${client.phone}`
             : `Cliente: ${client.name}`;
         doc.text(clientLine, 10, y); y += 6;
+    }
+    if (description) {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(9);
+        const descLines = doc.splitTextToSize(`Descripción: ${description}`, pageWidth - 20);
+        doc.text(descLines, 10, y);
+        y += (descLines.length * 4) + 2;
     }
 
     doc.line(10, y, pageWidth - 10, y); y += 5;
