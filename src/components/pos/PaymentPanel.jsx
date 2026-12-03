@@ -2,6 +2,7 @@ import React from 'react';
 import { CheckCircle, Printer, AlertCircle, Tag } from 'lucide-react';
 import { formatCurrency } from '../../utils';
 import { validarCobro } from '../../utils/cobro';
+import { normalizarDescripcionVenta } from '../../utils/descripcionVenta';
 
 /**
  * 💳 PaymentPanel — Panel de cobro del POS
@@ -22,13 +23,22 @@ export default function PaymentPanel({ total, totalDiscount = 0, currency, cart,
     const [showClient, setShowClient] = React.useState(false);
     const [clientName, setClientName] = React.useState('');
     const [clientPhone, setClientPhone] = React.useState('');
+    const [showDescription, setShowDescription] = React.useState(false);
+    const [description, setDescription] = React.useState('');
 
     const cobro = validarCobro({ payment, received, total });
-    const client = clientName.trim() ? { name: clientName.trim(), phone: clientPhone.trim() } : null;
+    const descriptionNorm = normalizarDescripcionVenta(description);
+
+    const armarPayload = (resultadoCobro) => ({
+        payment,
+        received: resultadoCobro.received,
+        client: clientName.trim() ? { name: clientName.trim(), phone: clientPhone.trim() } : null,
+        description: normalizarDescripcionVenta(description),
+    });
 
     const handleSell = () => {
         if (!cobro.ok) return;
-        onSell({ payment, received: cobro.received, client });
+        onSell(armarPayload(cobro));
     };
 
     // F12 global para cobrar. El atajo usa la misma regla que el botón:
@@ -40,15 +50,11 @@ export default function PaymentPanel({ total, totalDiscount = 0, currency, cart,
             if (cart.length === 0 || loading) return;
             const resultado = validarCobro({ payment, received, total });
             if (!resultado.ok) return;
-            onSell({
-                payment,
-                received: resultado.received,
-                client: clientName.trim() ? { name: clientName.trim(), phone: clientPhone.trim() } : null,
-            });
+            onSell(armarPayload(resultado));
         };
         window.addEventListener('keydown', handleKey);
         return () => window.removeEventListener('keydown', handleKey);
-    }, [cart.length, loading, payment, received, total, clientName, clientPhone, onSell]);
+    }, [cart.length, loading, payment, received, total, clientName, clientPhone, description, onSell]);
 
     React.useEffect(() => {
         if (success) {
@@ -56,6 +62,8 @@ export default function PaymentPanel({ total, totalDiscount = 0, currency, cart,
             setClientName('');
             setClientPhone('');
             setShowClient(false);
+            setDescription('');
+            setShowDescription(false);
         }
     }, [success]);
 
@@ -153,6 +161,32 @@ export default function PaymentPanel({ total, totalDiscount = 0, currency, cart,
                             onChange={e => setClientPhone(e.target.value)}
                             placeholder="Celular"
                             className="fashion-input h-10 text-sm"
+                        />
+                    </div>
+                )}
+            </div>
+
+            {/* Descripción opcional (texto libre en el ticket / historial) */}
+            <div className="space-y-2">
+                <button
+                    type="button"
+                    onClick={() => setShowDescription(v => !v)}
+                    className={`w-full py-2 px-3 rounded-xl text-xs font-semibold border transition-all text-left
+                        ${descriptionNorm
+                            ? 'border-pink-400 bg-pink-50 text-pink-700'
+                            : 'border-pink-100 text-pink-400 hover:border-pink-300'}`}>
+                    {descriptionNorm
+                        ? `✓ Descripción: ${descriptionNorm.length > 40 ? `${descriptionNorm.slice(0, 40)}…` : descriptionNorm}`
+                        : '➕ Añadir descripción (opcional)'}
+                </button>
+                {showDescription && (
+                    <div className="fade-in">
+                        <textarea
+                            value={description}
+                            onChange={e => setDescription(e.target.value)}
+                            placeholder="Descripción o nota de la venta"
+                            rows={3}
+                            className="fashion-input w-full text-sm resize-y min-h-[4.5rem]"
                         />
                     </div>
                 )}

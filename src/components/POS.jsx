@@ -128,7 +128,7 @@ export default function POS() {
         }));
     };
 
-    const handleSale = async ({ payment, received, client }) => {
+    const handleSale = async ({ payment, received, client, description }) => {
         if (cart.length === 0) return;
         const total = cart.reduce((s, i) => s + i.price * i.qty, 0);
         const originalTotal = cart.reduce((s, i) => s + i.originalPrice * i.qty, 0);
@@ -253,13 +253,14 @@ export default function POS() {
                         shiftId: shiftId || undefined,
                         clientName: client?.name || undefined,
                         clientPhone: client?.phone || undefined,
+                        description: description || undefined,
                     });
 
                     return { saleId: id, cartWithCodes: itemsWithCodes };
                 });
 
             await syncClosureIfDateExists(nowAdjusted, user?.id, shiftId);
-            printTicketGlobal(saleId, cartWithCodes, total, payment, cobro.received, cobro.change, user, totalDiscount, client);
+            printTicketGlobal(saleId, cartWithCodes, total, payment, cobro.received, cobro.change, user, totalDiscount, client, description);
 
             setCart([]);
             setSuccess(true);
