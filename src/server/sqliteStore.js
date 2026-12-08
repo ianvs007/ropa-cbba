@@ -6,8 +6,14 @@ import { DatabaseSync } from 'node:sqlite';
 import {
     POS_DB_TABLES,
     obtenerClavePrimariaFila,
+    tieneDatosOperativos,
 } from '../utils/localDiskDbEngine.js';
 import { componerTablasRestauracion } from '../utils/backupDatos.js';
+import {
+    debeOfrecerRestaurarBackup,
+    elegirBackupMasReciente,
+    mensajeAvisoBackupVacio,
+} from '../utils/avisoBackupVacio.js';
 
 const MAX_AUTO_BACKUPS = 15;
 const MEDIA_URL_PREFIX = '/__local_media/';
@@ -402,19 +408,64 @@ export class SqlitePosStore {
     }
 
     countBackups() {
+        return this.listBackups().length;
+    }
+
+    /**
+     * Lista respaldos `.sqlite` / `.json` en `datos-pos/backups` (más reciente primero).
+     */
+    listBackups() {
         try {
             return fs
                 .readdirSync(this.backupsDir)
-                .filter(f => f.endsWith('.sqlite') || f.endsWith('.json')).length;
+                .filter(f => f.endsWith('.sqlite') || f.endsWith('.json'))
+                .map(fileName => {
+                    let mtimeMs = 0;
+                    try {
+                        mtimeMs = fs.statSync(path.join(this.backupsDir, fileName)).mtimeMs;
+                    } catch {
+                        mtimeMs = 0;
+                    }
+                    return { fileName, mtimeMs };
+                })
+                .sort((a, b) => b.mtimeMs - a.mtimeMs || b.fileName.localeCompare(a.fileName));
         } catch {
-            return 0;
+            return [];
         }
     }
 
+    getLatestBackup() {
+        return elegirBackupMasReciente(this.listBackups());
+    }
+
+    /**
+     * ¿Hay datos reales (productos/ventas/…) o solo seed vacío?
+     */
+    hasOperationalData() {
+        const stats = this.getStats();
+        return tieneDatosOperativos({
+            products: new Array(stats.products || 0),
+            sales: new Array(stats.sales || 0),
+            kardex: new Array(stats.kardex || 0),
+            cashClosures: new Array(stats.cashClosures || 0),
+            users: new Array(stats.users || 0),
+        });
+    }
+
     getStatus() {
+        const stats = this.getStats();
+        const initialized = this.isInitialized();
+        const hasOperationalData = this.hasOperationalData();
+        const backups = this.listBackups();
+        const latestBackup = elegirBackupMasReciente(backups);
+        const offerRestoreBackup = debeOfrecerRestaurarBackup({
+            initialized,
+            hasOperationalData,
+            backupsCount: backups.length,
+        });
         return {
             engine: 'sqlite',
-            initialized: this.isInitialized(),
+            initialized,
             revision: this.getRevision(),
             updatedAt: this.getUpdatedAt(),
             lastClientId: this.getLastClientId(),
@@ -422,8 +473,69 @@ export class SqlitePosStore {
             imagesDir: this.imagesDir,
             imagesCount: this.countImages(),
             backupsDir: this.backupsDir,
-            backupsCount: this.countBackups(),
-            stats: this.getStats(),
+            backupsCount: backups.length,
+            stats,
+            hasOperationalData,
+            offerRestoreBackup,
+            latestBackup: latestBackup
+                ? { fileName: latestBackup.fileName, mtimeMs: latestBackup.mtimeMs }
+                : null,
+            restoreHint: offerRestoreBackup
+                ? mensajeAvisoBackupVacio({
+                    backupsCount: backups.length,
+                    latestFileName: latestBackup?.fileName || '',
+                })
+                : null,
+        };
+    }
+
+    /**
+     * Restaura un `.sqlite` de `datos-pos/backups` sobre `pos.sqlite`.
+     * Solo acepta el nombre de archivo (sin rutas); cierra y reabre la conexión.
+     */
+    restoreSqliteBackup(fileName) {
+        const safe = path.basename(String(fileName || ''));
+        if (!safe || safe !== String(fileName || '').replace(/\\/g, '/').split('/').pop()) {
+            const err = new Error('Nombre de respaldo inválido.');
+            err.statusCode = 400;
+            throw err;
+        }
+        if (!safe.endsWith('.sqlite')) {
+            const err = new Error('Solo se pueden restaurar respaldos .sqlite desde esta acción.');
+            err.statusCode = 400;
+            throw err;
+        }
+        const src = path.join(this.backupsDir, safe);
+        if (!fs.existsSync(src)) {
+            const err = new Error(`No existe el respaldo «${safe}» en datos-pos/backups.`);
+            err.statusCode = 404;
+            throw err;
+        }
+
+        // Copia de seguridad del estado actual (aunque esté vacío) por si se eligió mal.
+        try {
+            if (this.isInitialized() || this.hasOperationalData()) {
+                this.createBackup('backup-previo-restauracion');
+            }
+        } catch (err) {
+            console.warn('[SQLite] No se pudo respaldar el estado actual antes de restaurar:', err.message);
+        }
+
+        this.close();
+        for (const suffix of ['', '-wal', '-shm']) {
+            const p = this.dbPath + suffix;
+            try {
+                if (fs.existsSync(p)) fs.unlinkSync(p);
+            } catch {
+                // Continuar: el copyFile fallará si el archivo principal sigue bloqueado.
+            }
+        }
+        fs.copyFileSync(src, this.dbPath);
+        this.db = new DatabaseSync(this.dbPath);
+        this._initSchema();
+        return {
+            fileName: safe,
+            ...this.getStatus(),
         };
     }
 

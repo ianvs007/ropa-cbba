@@ -93,6 +93,7 @@ describe('middleware SQLite /__local_db con autenticación', () => {
             ['GET', '/__local_db/snapshot'],
             ['GET', '/__local_db/status'],
             ['POST', '/__local_db/import-backup'],
+            ['POST', '/__local_db/restore-backup'],
         ]) {
             const r = await pedir(ctx.port, { method, url, headers: COMO_RED, body: method === 'POST' ? '{}' : undefined });
             expect(r.status).toBe(401);

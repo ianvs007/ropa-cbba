@@ -42,6 +42,10 @@ let lastKnownStatus = {
     backupsDir: '',
     backupsCount: 0,
     stats: null,
+    hasOperationalData: false,
+    offerRestoreBackup: false,
+    latestBackup: null,
+    restoreHint: null,
     authRequired: false,
 };
 
@@ -591,6 +595,10 @@ export async function getDiskDbStatus() {
             backupsDir: data.backupsDir,
             backupsCount: data.backupsCount,
             stats: data.stats,
+            hasOperationalData: Boolean(data.hasOperationalData),
+            offerRestoreBackup: Boolean(data.offerRestoreBackup),
+            latestBackup: data.latestBackup || null,
+            restoreHint: data.restoreHint || null,
         });
         return data;
     } catch {
@@ -610,6 +618,27 @@ export async function triggerDiskBackupNow() {
         throw new Error('No se pudo crear el respaldo SQLite en disco.');
     }
     const data = await res.json();
+    await getDiskDbStatus();
+    return data;
+}
+
+/**
+ * Restaura un `.sqlite` de `datos-pos/backups` sobre la BD vacía y lo baja al navegador.
+ * Sin `fileName` usa el más reciente reportado por el servidor.
+ */
+export async function restoreDiskBackup(fileName, dbInstance) {
+    const targetDb = dbInstance || (await import('./schema')).db;
+    const res = await diskFetch('/__local_db/restore-backup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(fileName ? { fileName } : {}),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+        throw new Error(data.error || 'No se pudo restaurar el respaldo SQLite.');
+    }
+    setStoredLastRev(0);
+    await forcePullDiskToBrowser(targetDb);
     await getDiskDbStatus();
     return data;
 }
