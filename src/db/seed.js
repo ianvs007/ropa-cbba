@@ -33,7 +33,7 @@ async function sembrarUsuariosIniciales() {
         ]);
         await db.users.bulkAdd([
             { username: 'admin', password: adminHash, role: 'admin', name: 'Administrador', active: true, mustChangePassword: true },
-            { username: 'cajera', password: cajeraHash, role: 'seller', name: 'Cajera', active: true, mustChangePassword: true },
+            { username: 'cajera', password: cajeraHash, role: 'seller', name: 'CAJERA', active: true, mustChangePassword: true },
         ]);
     } catch (err) {
         console.error('Error creando usuarios iniciales:', err);

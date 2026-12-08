@@ -7,6 +7,7 @@ import { printTicketGlobal, printCashClosuresReport } from '../utils';
 import { montoImpresoRecibido } from '../utils/cobro';
 import useSecureDate from '../hooks/useSecureDate';
 import { useUser } from '../contexts/UserContext';
+import { ventaVisibleParaUsuario, abonoVisibleParaUsuario } from '../utils/historialFiltro';
 /**
  * SalesHistory — Historial de Caja (ventas, gastos y cierres)
  */
@@ -69,7 +70,7 @@ export default function SalesHistory() {
     }, [allKardex]);
 
     const filtered = (sales || []).filter(s => {
-        if (user?.role !== 'admin' && s.sellerName !== (user?.name || user?.username)) return false;
+        if (!ventaVisibleParaUsuario(user, s)) return false;
         const date = s.date?.slice(0, 10);
         if (dateFrom && date < dateFrom) return false;
         if (dateTo && date > dateTo) return false;
@@ -132,7 +133,7 @@ export default function SalesHistory() {
     const filteredPayments = React.useMemo(() => {
         return (allPayments || []).filter(p => {
             if (p.status === 'annulled') return false;
-            if (user?.role !== 'admin' && p.registeredBy !== (user?.name || user?.username)) return false;
+            if (!abonoVisibleParaUsuario(user, p)) return false;
             const d = p.date?.slice(0, 10);
             if (dateFrom && d < dateFrom) return false;
             if (dateTo && d > dateTo) return false;

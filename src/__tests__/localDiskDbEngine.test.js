@@ -436,4 +436,47 @@ describe('Middleware HTTP de Base de Datos SQLite + Imágenes en Disco', () => {
         expect(snap.data.tables.cashClosures[0].expectedCash).toBe(150);
         expect(snap.data.tables.products[0].name).toBe('BLUSA');
     });
+
+    it('si la BD está vacía pero hay backups, avisa y permite restaurar el .sqlite más reciente', async () => {
+        await invokeMiddleware('POST', '/__local_db/sync', {
+            clientId: 'setup',
+            mode: 'full',
+            tables: {
+                products: [{ id: 1, name: 'POLERA', shortCode: '00001', stock: 2 }],
+                sales: [{ id: 7, total: 90, sellerName: 'CAJERA', sellerId: 2 }],
+                users: [
+                    { id: 1, username: 'admin', role: 'admin', password: 'ab:cd' },
+                    { id: 2, username: 'cajera', name: 'CAJERA', role: 'seller', password: 'ab:cd' },
+                ],
+            },
+        });
+        const backupRes = await invokeMiddleware('POST', '/__local_db/backup-now');
+        expect(backupRes.statusCode).toBe(200);
+        expect(backupRes.data.fileName).toMatch(/\.sqlite$/);
+
+        // Simula carpeta nueva: wipe deja la BD vacía pero conserva backups/
+        // (el middleware también deja un backup-antes-de-borrar).
+        const wipe = await invokeMiddleware('POST', '/__local_db/sync', {
+            clientId: 'setup',
+            mode: 'wipe',
+        });
+        expect(wipe.statusCode).toBe(200);
+
+        const status = await invokeMiddleware('GET', '/__local_db/status');
+        expect(status.data.offerRestoreBackup).toBe(true);
+        expect(status.data.hasOperationalData).toBe(false);
+        expect(status.data.backupsCount).toBeGreaterThan(0);
+        expect(status.data.latestBackup?.fileName).toMatch(/\.sqlite$/);
+        expect(status.data.restoreHint).toMatch(/vacía/i);
+
+        const resto = await invokeMiddleware('POST', '/__local_db/restore-backup', {});
+        expect(resto.statusCode).toBe(200);
+        expect(resto.data.ok).toBe(true);
+        expect(resto.data.offerRestoreBackup).toBe(false);
+        expect(resto.data.stats.sales).toBe(1);
+
+        const snap = await invokeMiddleware('GET', '/__local_db/snapshot?tables=sales,products');
+        expect(snap.data.tables.sales[0].sellerName).toBe('CAJERA');
+        expect(snap.data.tables.products[0].name).toBe('POLERA');
+    });
 });

@@ -109,6 +109,10 @@ function estadoParaCliente(store, { esLocal, connectedClients }) {
         imagesCount: full.imagesCount,
         backupsCount: full.backupsCount,
         stats: full.stats,
+        hasOperationalData: full.hasOperationalData,
+        offerRestoreBackup: full.offerRestoreBackup,
+        latestBackup: full.latestBackup,
+        restoreHint: full.restoreHint,
         connectedClients,
     };
     if (!esLocal) return publico;
@@ -139,6 +143,15 @@ export function crearMiddlewareLocalDiskDb(options = {}) {
 
     const store = new SqlitePosStore({ dataDir });
     const sseClients = new Set();
+
+    try {
+        const st = store.getStatus();
+        if (st.offerRestoreBackup && st.restoreHint) {
+            console.warn(`[SQLite] ${st.restoreHint}`);
+        }
+    } catch (err) {
+        console.warn('[SQLite] No se pudo evaluar respaldos al arrancar:', err.message);
+    }
 
     let token = options.token;
     const resolverToken = () => {
@@ -450,6 +463,53 @@ export function crearMiddlewareLocalDiskDb(options = {}) {
                 return enviarJson(res, 500, {
                     ok: false,
                     error: err.message || 'No se pudo crear el respaldo SQLite en disco',
+                });
+            }
+        }
+
+        // 7. Restaurar el respaldo `.sqlite` más reciente (o uno nombrado) cuando la BD está vacía
+        if (req.method === 'POST' && pathname === '/__local_db/restore-backup') {
+            if (!esLocal) {
+                return enviarJson(res, 403, {
+                    ok: false,
+                    codigo: 'solo_local',
+                    error: 'Restaurar un respaldo SQLite solo se permite desde la máquina central.',
+                });
+            }
+            try {
+                const body = await leerJsonBody(req, maxSyncBodyBytes);
+                const statusAntes = store.getStatus();
+                const fileName = body?.fileName || statusAntes.latestBackup?.fileName;
+                if (!fileName) {
+                    return enviarJson(res, 400, {
+                        ok: false,
+                        error: 'No hay respaldos .sqlite para restaurar en datos-pos/backups.',
+                    });
+                }
+                const resultado = store.restoreSqliteBackup(fileName);
+                emitirEventoSse({
+                    type: 'full',
+                    revision: resultado.revision,
+                    updatedAt: resultado.updatedAt,
+                    clientId: 'server-restore-backup',
+                });
+                return enviarJson(res, 200, {
+                    ok: true,
+                    fileName: resultado.fileName,
+                    initialized: resultado.initialized,
+                    revision: resultado.revision,
+                    updatedAt: resultado.updatedAt,
+                    stats: resultado.stats,
+                    offerRestoreBackup: resultado.offerRestoreBackup,
+                    restoreHint: resultado.restoreHint,
+                    latestBackup: resultado.latestBackup,
+                    backupsCount: resultado.backupsCount,
+                });
+            } catch (err) {
+                console.error('[SQLite] Error restaurando respaldo:', err);
+                return enviarJson(res, err.statusCode || 500, {
+                    ok: false,
+                    error: err.message || 'No se pudo restaurar el respaldo SQLite',
                 });
             }
         }

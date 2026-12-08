@@ -1,6 +1,12 @@
 import React from 'react';
-import { db, inicializacionUsuarios } from '../db';
-import { ShoppingBag, Lock, Eye, EyeOff, AlertCircle } from 'lucide-react';
+import {
+    db,
+    inicializacionUsuarios,
+    getDiskDbStatus,
+    subscribeDiskSyncStatus,
+    restoreDiskBackup,
+} from '../db';
+import { ShoppingBag, Eye, EyeOff, AlertCircle, HardDrive } from 'lucide-react';
 import { verifyPassword } from '../utils/crypto';
 import { useUser } from '../contexts/UserContext';
 import { requiereCambioContrasena } from '../utils/passwordPolicy';
@@ -18,6 +24,37 @@ export default function Login() {
     const [error, setError] = React.useState('');
     const [loading, setLoading] = React.useState(false);
     const [cambioPendiente, setCambioPendiente] = React.useState(null);
+    const [avisoBackup, setAvisoBackup] = React.useState(null);
+    const [restaurando, setRestaurando] = React.useState(false);
+
+    React.useEffect(() => {
+        const unsub = subscribeDiskSyncStatus((st) => {
+            if (st?.offerRestoreBackup) {
+                setAvisoBackup({
+                    hint: st.restoreHint,
+                    fileName: st.latestBackup?.fileName || '',
+                    backupsCount: st.backupsCount || 0,
+                });
+            } else {
+                setAvisoBackup(null);
+            }
+        });
+        getDiskDbStatus();
+        return () => unsub();
+    }, []);
+
+    const handleRestaurarBackup = async () => {
+        if (!avisoBackup?.fileName) return;
+        setRestaurando(true);
+        setError('');
+        try {
+            await restoreDiskBackup(avisoBackup.fileName);
+            window.location.reload();
+        } catch (err) {
+            setError(err.message || 'No se pudo restaurar el respaldo');
+            setRestaurando(false);
+        }
+    };
 
     const iniciarSesion = (user) => login({
         id: user.id, username: user.username, name: user.name, role: user.role, permissions: user.permissions || {},
@@ -87,6 +124,39 @@ export default function Login() {
                         <h1 className="text-2xl font-bold text-white">Sistema de Ventas</h1>
                         <p className="text-pink-300 text-sm mt-1">Tienda de Ropa</p>
                     </div>
+
+                    {avisoBackup && (
+                        <div
+                            role="alert"
+                            className="mb-5 rounded-2xl border border-amber-300/40 bg-amber-500/15 px-4 py-3 text-amber-50"
+                        >
+                            <div className="flex items-start gap-2">
+                                <HardDrive size={18} className="mt-0.5 shrink-0 text-amber-200" />
+                                <div className="space-y-2 text-sm">
+                                    <p className="font-semibold text-amber-100">
+                                        Base vacía con respaldos en disco
+                                    </p>
+                                    <p className="text-amber-50/90 leading-snug">
+                                        {avisoBackup.hint ||
+                                            'Hay respaldos en datos-pos/backups. No uses la tienda vacía: restaurá el más reciente.'}
+                                    </p>
+                                    {avisoBackup.fileName && (
+                                        <button
+                                            type="button"
+                                            id="login-restore-backup"
+                                            disabled={restaurando}
+                                            onClick={handleRestaurarBackup}
+                                            className="mt-1 w-full rounded-xl bg-amber-400/90 px-3 py-2 text-sm font-bold text-amber-950 transition hover:bg-amber-300 disabled:opacity-60"
+                                        >
+                                            {restaurando
+                                                ? 'Restaurando…'
+                                                : `Restaurar «${avisoBackup.fileName}»`}
+                                        </button>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+                    )}
 
                     {/* Formulario */}
                     <form onSubmit={handleSubmit} className="space-y-4">

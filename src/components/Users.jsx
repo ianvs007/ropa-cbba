@@ -5,6 +5,7 @@ import { Users as UsersIcon, User, Plus, Edit2, Trash2, X, CheckCircle, Shield, 
 import { hashPassword } from '../utils/crypto';
 import { useUser } from '../contexts/UserContext';
 import { PERMISSIONS, PERMISSION_LABELS } from '../utils/permissions';
+import { normalizarNombreUsuario } from '../utils/historialFiltro';
 
 /**
  * Users — Gestión de usuarios del sistema (Admin / Vendedor)
@@ -73,7 +74,7 @@ export default function Users() {
 
         const data = {
             username: form.username.trim().toLowerCase(),
-            name: form.name.trim().toUpperCase(),
+            name: normalizarNombreUsuario(form.name),
             role: form.role,
             active: form.active,
             // Permisos granulares: solo aplican a admins secundarios; para sellers
@@ -137,7 +138,7 @@ export default function Users() {
                                 <label className="text-[10px] font-black text-pink-800 uppercase tracking-widest flex items-center gap-2">
                                     <User size={12} className="text-pink-400" /> Nombre de Exhibición *
                                 </label>
-                                <input value={form.name} onChange={e => setForm(p => ({ ...p, name: e.target.value }))}
+                                <input value={form.name} onChange={e => setForm(p => ({ ...p, name: e.target.value.toUpperCase() }))}
                                     placeholder="EJ: MARÍA LÓPEZ" className="fashion-input" required />
                             </div>
                             <div className="space-y-2">

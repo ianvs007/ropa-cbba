@@ -66,6 +66,7 @@ export {
     forcePushBrowserToDisk,
     forcePullDiskToBrowser,
     triggerDiskBackupNow,
+    restoreDiskBackup,
     subscribeDiskSyncStatus,
     uploadProductImageToDisk,
     importBackupFileViaServer,
