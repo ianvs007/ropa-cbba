@@ -64,7 +64,7 @@
         users: pick(users.rows, ['id', 'username', 'name', 'role']),
         cashOpenings: pick(openings.rows, ['id', 'date', 'userId', 'username', 'cashStart', 'openedAt']),
         cashClosures: pick(closures.rows, ['id', 'date', 'userId', 'username', 'openingId', 'closedAt', 'retroactive', 'cashStart', 'cashOnHand', 'cashDifference', 'totalSales', 'notes', 'reopenedAt', 'closedBy']),
-        sales: pick(sales.rows, ['id', 'date', 'sellerId', 'status', 'total', 'paymentMethod', 'shiftId']),
+        sales: pick(sales.rows, ['id', 'date', 'sellerId', 'status', 'total', 'paymentMethod', 'cashAmount', 'qrAmount', 'shiftId']),
         reservationPayments: pick(payments.rows, ['id', 'date', 'userId', 'status', 'amount', 'paymentMethod', 'shiftId', 'reservationId']),
         expenses: pick(expenses.rows, ['id', 'date', 'userId', 'status', 'amount', 'paymentMethod', 'shiftId']),
         cashClosureHistory: pick(history.rows, ['id', 'closureId', 'changedAt', 'changedBy']),

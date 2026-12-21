@@ -1,6 +1,7 @@
 import React from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, getLocalISOString } from '../../db';
+import { totalesPorMetodo } from '../../utils/cobro';
 import {
     TrendingUp, ShoppingBag, Package, AlertTriangle,
     DollarSign, BarChart2, Award,
@@ -107,10 +108,7 @@ export default function Dashboard() {
 
     // ── Ventas por método de pago (este mes) ──
     const payByMethod = React.useMemo(() => {
-        const m = {};
-        salesMonth.filter(s => s.paymentMethod !== 'reserva').forEach(s => { 
-            m[s.paymentMethod] = (m[s.paymentMethod] || 0) + s.total; 
-        });
+        const m = totalesPorMetodo(salesMonth.filter(s => s.paymentMethod !== 'reserva'));
         resPaymentsMonth.forEach(p => {
             const method = p.paymentMethod || 'efectivo';
             m[method] = (m[method] || 0) + p.amount;

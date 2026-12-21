@@ -84,9 +84,9 @@ const DRY_RUN = false; // ← cambiar a false para EJECUTAR los cambios
         const fExp = expenses.filter(e => dayOf(e) === date && (!e.status || e.status !== 'annulled'));
 
         const sum = (arr, fn) => arr.reduce((a, x) => a + fn(x), 0);
-        const cashSales = sum(fSales.filter(s => s.paymentMethod === 'efectivo'), s => s.total || 0);
+        const cashSales = sum(fSales, s => s.paymentMethod === 'efectivo' ? (s.total || 0) : s.paymentMethod === 'hibrido' ? (s.cashAmount || 0) : 0);
         const cashReservations = sum(fRes.filter(p => p.paymentMethod === 'efectivo'), p => p.amount || 0);
-        const qrSales = sum(fSales.filter(s => s.paymentMethod === 'qr'), s => s.total || 0);
+        const qrSales = sum(fSales, s => s.paymentMethod === 'qr' ? (s.total || 0) : s.paymentMethod === 'hibrido' ? (s.qrAmount || 0) : 0);
         const qrReservations = sum(fRes.filter(p => p.paymentMethod === 'qr'), p => p.amount || 0);
         const totalSales = sum(fSales.filter(s => s.paymentMethod !== 'reserva'), s => s.total || 0)
                          + sum(fRes, p => p.amount || 0);

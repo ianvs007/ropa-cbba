@@ -191,6 +191,19 @@ describe('summarizePendingClosureDays y planMassRegularization', () => {
         });
     });
 
+    it('una venta híbrida suma al efectivo esperado solo su parte en efectivo', () => {
+        const sales = [
+            { date: '2026-07-05T10:00:00.000Z', sellerId: U, total: 150, paymentMethod: 'hibrido', cashAmount: 100, qrAmount: 50 },
+        ];
+        const openings = [{ id: 10, date: '2026-07-05', userId: U, cashStart: 20 }];
+
+        const [dia] = summarizePendingClosureDays({ sales, openings, today: TODAY });
+        expect(dia).toMatchObject({ totalSales: 150, cashIn: 100, expectedCash: 120 });
+
+        const [plan] = planMassRegularization({ pendingDates: ['2026-07-05'], sales, openings, users: [{ id: U, role: 'seller' }] });
+        expect(plan.insert).toMatchObject({ totalSales: 150, cashSales: 100, qrSales: 50, cashOnHand: 120 });
+    });
+
     it('planifica regularización masiva (CREAR y PROMOVER) dejando 0 días pendientes al aplicarse', () => {
         const sales = [
             { date: '2026-07-04T10:00:00.000Z', sellerId: 2, total: 200, paymentMethod: 'efectivo', items: [{ qty: 2 }] },

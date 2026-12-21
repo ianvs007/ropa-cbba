@@ -1,7 +1,7 @@
 import React from 'react';
 import { CheckCircle, Printer, AlertCircle, Tag } from 'lucide-react';
 import { formatCurrency } from '../../utils';
-import { validarCobro } from '../../utils/cobro';
+import { validarCobro, completarHibrido, PAGO_HIBRIDO } from '../../utils/cobro';
 import { normalizarDescripcionVenta } from '../../utils/descripcionVenta';
 
 /**
@@ -20,18 +20,22 @@ import { normalizarDescripcionVenta } from '../../utils/descripcionVenta';
 export default function PaymentPanel({ total, totalDiscount = 0, currency, cart, loading, success, error, onSell, onClear }) {
     const [payment, setPayment] = React.useState('efectivo');
     const [received, setReceived] = React.useState('');
+    const [cashAmount, setCashAmount] = React.useState('');
+    const [qrAmount, setQrAmount] = React.useState('');
     const [showClient, setShowClient] = React.useState(false);
     const [clientName, setClientName] = React.useState('');
     const [clientPhone, setClientPhone] = React.useState('');
     const [showDescription, setShowDescription] = React.useState(false);
     const [description, setDescription] = React.useState('');
 
-    const cobro = validarCobro({ payment, received, total });
+    const cobro = validarCobro({ payment, received, total, cashAmount, qrAmount });
     const descriptionNorm = normalizarDescripcionVenta(description);
 
     const armarPayload = (resultadoCobro) => ({
         payment,
         received: resultadoCobro.received,
+        cashAmount: resultadoCobro.cashAmount,
+        qrAmount: resultadoCobro.qrAmount,
         client: clientName.trim() ? { name: clientName.trim(), phone: clientPhone.trim() } : null,
         description: normalizarDescripcionVenta(description),
     });
@@ -42,23 +46,26 @@ export default function PaymentPanel({ total, totalDiscount = 0, currency, cart,
     };
 
     // F12 global para cobrar. El atajo usa la misma regla que el botón:
-    // en efectivo, sin monto que cubra el total, no hay venta.
+    // en efectivo, sin monto que cubra el total, no hay venta; en híbrido,
+    // efectivo + QR deben sumar el total.
     React.useEffect(() => {
         const handleKey = (e) => {
             if (e.key !== 'F12') return;
             e.preventDefault();
             if (cart.length === 0 || loading) return;
-            const resultado = validarCobro({ payment, received, total });
+            const resultado = validarCobro({ payment, received, total, cashAmount, qrAmount });
             if (!resultado.ok) return;
             onSell(armarPayload(resultado));
         };
         window.addEventListener('keydown', handleKey);
         return () => window.removeEventListener('keydown', handleKey);
-    }, [cart.length, loading, payment, received, total, clientName, clientPhone, description, onSell]);
+    }, [cart.length, loading, payment, received, cashAmount, qrAmount, total, clientName, clientPhone, description, onSell]);
 
     React.useEffect(() => {
         if (success) {
             setReceived('');
+            setCashAmount('');
+            setQrAmount('');
             setClientName('');
             setClientPhone('');
             setShowClient(false);
@@ -91,14 +98,14 @@ export default function PaymentPanel({ total, totalDiscount = 0, currency, cart,
             {/* Método de pago */}
             <div>
                 <p className="text-sm font-semibold text-pink-800 mb-2">Método de pago</p>
-                <div className="grid grid-cols-2 gap-2">
-                    {['efectivo', 'qr'].map(m => (
+                <div className="grid grid-cols-3 gap-2">
+                    {['efectivo', 'qr', PAGO_HIBRIDO].map(m => (
                         <button key={m} onClick={() => setPayment(m)}
                             className={`py-2 px-1 rounded-xl text-xs font-semibold border transition-all capitalize
                                 ${payment === m
                                     ? 'border-pink-500 bg-pink-50 text-pink-700'
                                     : 'border-gray-200 text-gray-500 hover:border-pink-300'}`}>
-                            {m === 'qr' ? '📱 Pago QR' : '💵 Efectivo'}
+                            {m === 'qr' ? '📱 Pago QR' : m === PAGO_HIBRIDO ? '💵📱 Híbrido' : '💵 Efectivo'}
                         </button>
                     ))}
                 </div>
@@ -128,6 +135,51 @@ export default function PaymentPanel({ total, totalDiscount = 0, currency, cart,
                             cart.length > 0 && !cobro.ok ? 'border-red-400' : ''
                         }`}
                     />
+                    {cart.length > 0 && !cobro.ok && (
+                        <p className="text-xs font-semibold text-red-600">{cobro.error}</p>
+                    )}
+                </div>
+            )}
+
+            {/* Pago híbrido: al escribir un monto se completa el otro */}
+            {payment === PAGO_HIBRIDO && (
+                <div className="space-y-1 pt-2 border-t border-pink-50">
+                    <div className="grid grid-cols-2 gap-2">
+                        <label className="text-xs font-semibold text-pink-800 space-y-1">
+                            <span>Efectivo ({currency})</span>
+                            <input
+                                type="number"
+                                step="0.50"
+                                min="0"
+                                value={cashAmount}
+                                onChange={e => {
+                                    setCashAmount(e.target.value);
+                                    setQrAmount(completarHibrido(e.target.value, total));
+                                }}
+                                placeholder="0.00"
+                                className={`fashion-input no-spinner h-10 text-sm font-bold ${
+                                    cart.length > 0 && !cobro.ok ? 'border-red-400' : ''
+                                }`}
+                            />
+                        </label>
+                        <label className="text-xs font-semibold text-pink-800 space-y-1">
+                            <span>QR ({currency})</span>
+                            <input
+                                type="number"
+                                step="0.50"
+                                min="0"
+                                value={qrAmount}
+                                onChange={e => {
+                                    setQrAmount(e.target.value);
+                                    setCashAmount(completarHibrido(e.target.value, total));
+                                }}
+                                placeholder="0.00"
+                                className={`fashion-input no-spinner h-10 text-sm font-bold ${
+                                    cart.length > 0 && !cobro.ok ? 'border-red-400' : ''
+                                }`}
+                            />
+                        </label>
+                    </div>
                     {cart.length > 0 && !cobro.ok && (
                         <p className="text-xs font-semibold text-red-600">{cobro.error}</p>
                     )}

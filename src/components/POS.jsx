@@ -128,12 +128,12 @@ export default function POS() {
         }));
     };
 
-    const handleSale = async ({ payment, received, client, description }) => {
+    const handleSale = async ({ payment, received, cashAmount, qrAmount, client, description }) => {
         if (cart.length === 0) return;
         const total = cart.reduce((s, i) => s + i.price * i.qty, 0);
         const originalTotal = cart.reduce((s, i) => s + i.originalPrice * i.qty, 0);
         const totalDiscount = Math.round((originalTotal - total) * 100) / 100;
-        const cobro = validarCobro({ payment, received, total });
+        const cobro = validarCobro({ payment, received, total, cashAmount, qrAmount });
         if (!cobro.ok) {
             setError(cobro.error);
             return;
@@ -248,6 +248,9 @@ export default function POS() {
                         paymentMethod: payment,
                         received: cobro.received,
                         change: cobro.change,
+                        // Solo en pago híbrido (campos no indexados, sin migración)
+                        cashAmount: cobro.cashAmount,
+                        qrAmount: cobro.qrAmount,
                         sellerId: user?.id,
                         sellerName: user?.name || user?.username,
                         shiftId: shiftId || undefined,
@@ -260,7 +263,7 @@ export default function POS() {
                 });
 
             await syncClosureIfDateExists(nowAdjusted, user?.id, shiftId);
-            printTicketGlobal(saleId, cartWithCodes, total, payment, cobro.received, cobro.change, user, totalDiscount, client, description);
+            printTicketGlobal(saleId, cartWithCodes, total, payment, cobro.received, cobro.change, user, totalDiscount, client, description, { cashAmount: cobro.cashAmount, qrAmount: cobro.qrAmount });
 
             setCart([]);
             setSuccess(true);

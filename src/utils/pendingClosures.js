@@ -1,3 +1,5 @@
+import { desglosePago } from './cobro';
+
 /**
  * 💰 Detección de cierres de caja pendientes.
  *
@@ -117,9 +119,7 @@ export function summarizePendingClosureDays({
         if (!pendingSet.has(d)) return;
         byDate[d].salesCount += 1;
         byDate[d].totalSales += Number(s.total) || 0;
-        if ((s.paymentMethod || 'efectivo') === 'efectivo') {
-            byDate[d].cashIn += Number(s.total) || 0;
-        }
+        byDate[d].cashIn += desglosePago(s).efectivo;
     });
 
     payments.forEach(p => {
@@ -194,9 +194,9 @@ export function planMassRegularization({
         const fRes = payments.filter(p => dayOf(p) === date && p.status !== 'annulled');
         const fExp = expenses.filter(e => dayOf(e) === date && (!e.status || e.status !== 'annulled'));
 
-        const cashSales = sum(fSales.filter(s => (s.paymentMethod || 'efectivo') === 'efectivo'), s => Number(s.total) || 0);
+        const cashSales = sum(fSales, s => desglosePago(s).efectivo);
         const cashReservations = sum(fRes.filter(p => (p.paymentMethod || 'efectivo') === 'efectivo'), p => Number(p.amount) || 0);
-        const qrSales = sum(fSales.filter(s => s.paymentMethod === 'qr'), s => Number(s.total) || 0);
+        const qrSales = sum(fSales, s => desglosePago(s).qr);
         const qrReservations = sum(fRes.filter(p => p.paymentMethod === 'qr'), p => Number(p.amount) || 0);
         const totalSales = sum(fSales, s => Number(s.total) || 0) + sum(fRes, p => Number(p.amount) || 0);
         const totalExpenses = sum(fExp, e => Number(e.amount) || 0);
