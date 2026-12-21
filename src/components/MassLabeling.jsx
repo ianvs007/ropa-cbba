@@ -5,7 +5,7 @@ import { jsPDF } from 'jspdf';
 import JsBarcode from 'jsbarcode';
 import { Printer, Filter, Tag, CheckSquare, Square, AlertCircle, Calendar, Wrench } from 'lucide-react';
 import { CLAVE_SUCURSAL_LOCAL, SUCURSAL_LOCAL_DEFAULT } from '../utils/cloudBranchTransfers';
-import { formatearSucursalEtiqueta } from '../utils/etiquetaSucursal';
+import { dibujarSucursalEtiqueta, formatearSucursalEtiqueta } from '../utils/etiquetaSucursal';
 
 export default function MassLabeling() {
     const productsDB = useLiveQuery(() => db.products.orderBy('name').toArray(), []) || [];
@@ -278,16 +278,8 @@ export default function MassLabeling() {
             doc.setFontSize(9);
             doc.text(`${currency} ${parseFloat(p.price || 0).toFixed(2)}`, x + (L_W / 2), currentY, { align: 'center' });
 
-            // Sucursal local: tipografía chica al pie, lejos de C. CORTO / barras
-            if (sucursalEtiqueta) {
-                doc.setFont('helvetica', 'normal');
-                doc.setFontSize(5);
-                doc.setTextColor(80);
-                const maxAncho = L_W - 4;
-                const lineasSuc = doc.splitTextToSize(sucursalEtiqueta, maxAncho);
-                doc.text(lineasSuc[0], x + (L_W / 2), y + L_H - 2.2, { align: 'center' });
-                doc.setTextColor(0);
-            }
+            // Sucursal local al pie: negrita y negro pleno para que no salga borrosa
+            dibujarSucursalEtiqueta(doc, sucursalEtiqueta, { x, y, ancho: L_W, alto: L_H });
         });
 
         const pdfBlob = doc.output('blob');
