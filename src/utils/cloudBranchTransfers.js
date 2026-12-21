@@ -11,6 +11,24 @@ export function normalizarNombreSucursal(raw) {
 }
 
 /**
+ * Solo la tienda principal puede publicar su stock en la tienda virtual: la nube
+ * desactiva lo que no viene en la sincronización, así que una sucursal reemplazaría
+ * todo el catálogo web. Sin nombre guardado también se bloquea, porque una
+ * sucursal recién instalada es indistinguible de la principal.
+ *
+ * @param {string|undefined} nombreGuardado  settings[CLAVE_SUCURSAL_LOCAL]
+ * @returns {string|null} Motivo del bloqueo, o null si puede sincronizar
+ */
+export function motivoBloqueoSyncWeb(nombreGuardado) {
+    const nombre = normalizarNombreSucursal(nombreGuardado);
+    if (nombre === SUCURSAL_LOCAL_DEFAULT) return null;
+    if (!nombre) {
+        return `Falta indicar qué tienda es esta. Si es la principal, guarda "${SUCURSAL_LOCAL_DEFAULT}" en "Nombre de esta tienda física" y vuelve a sincronizar. Si es una sucursal, guarda su nombre y no sincronices.`;
+    }
+    return `Esta tienda es "${nombre}" y solo "${SUCURSAL_LOCAL_DEFAULT}" sincroniza con la tienda virtual. No se cambió nada en la web.`;
+}
+
+/**
  * Genera un identificador único estable para un paquete de traslado entre sucursales.
  */
 export function generarTransferUid() {

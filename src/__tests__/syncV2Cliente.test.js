@@ -102,7 +102,7 @@ function nubeFalsa({ soportaEtiquetas = true, fallas = {} } = {}) {
 beforeEach(() => {
     estado.products = PRODUCTS.map(p => ({ ...p }));
     estado.barcodes = BARCODES.map(b => ({ ...b }));
-    estado.settings = new Map([['syncUrl', 'https://tienda.test'], ['syncToken', 'tok']]);
+    estado.settings = new Map([['syncUrl', 'https://tienda.test'], ['syncToken', 'tok'], ['branchSync.localBranch', 'TIENDA PRINCIPAL']]);
     estado.webEventos = new Map();
     vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.spyOn(console, 'warn').mockImplementation(() => {});

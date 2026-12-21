@@ -338,6 +338,25 @@ describeConNube('Botón diario: tienda principal → tienda virtual', () => {
         expect(nube.catalogo()).toEqual({ JEAN: 2, POLERA: 2 });
     });
 
+    it.each([
+        ['con su nombre guardado', S1, /Esta tienda es "SUCURSAL 1"/],
+        ['sin nombre guardado', null, /Falta indicar qué tienda es esta/],
+    ])('una sucursal %s no puede sincronizar ni tocar la web', async (_caso, nombre, mensaje) => {
+        await principal.crearPrenda({ name: 'POLERA', stock: 3 });
+        await suc1.crearPrenda({ name: 'SOLO EN SUCURSAL', stock: 5 });
+        await principal.sincronizar();
+        await nube.comprar('POLERA');
+        if (!nombre) await suc1.db.settings.delete('branchSync.localBranch');
+
+        const llamadasAntes = nube.llamadas.length;
+        await expect(suc1.sincronizar()).rejects.toThrow(mensaje);
+        expect(nube.llamadas).toHaveLength(llamadasAntes); // ni siquiera contacta la nube
+        expect(nube.catalogo()).toEqual({ POLERA: 2 });
+
+        await principal.sincronizar(); // la venta web sigue llegando a la principal
+        expect(await principal.stock('POLERA')).toBe(2);
+    });
+
     it('una prenda archivada en la principal deja de venderse en la web', async () => {
         const { id } = await principal.crearPrenda({ name: 'VIEJA', stock: 1 });
         await principal.crearPrenda({ name: 'JEAN', stock: 2 });
@@ -393,20 +412,6 @@ describeConNube('Errores de stock encontrados (sin arreglar)', () => {
             await principal.sincronizar();
             await principal.sincronizar(); // repetir el botón no lo corrige
             return { pos: await principal.stock('POLERA'), web: nube.stockWeb('POLERA') };
-        }
-    );
-
-    errorConocido(
-        'ERROR 6: si una sucursal aprieta el botón, reemplaza el catálogo web de la principal',
-        { correcto: { POLERA: 3 }, hoy: { 'SOLO EN SUCURSAL': 5 } },
-        async () => {
-            const principal = await abrirTienda(PRINCIPAL);
-            const suc1 = await abrirTienda(S1);
-            await principal.crearPrenda({ name: 'POLERA', stock: 3 });
-            await suc1.crearPrenda({ name: 'SOLO EN SUCURSAL', stock: 5 });
-            await principal.sincronizar();
-            await suc1.sincronizar().catch(() => {});
-            return nube.catalogo();
         }
     );
 
