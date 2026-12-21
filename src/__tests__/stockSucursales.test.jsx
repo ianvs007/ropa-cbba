@@ -164,6 +164,31 @@ describeConNube('Traslados entre tiendas', () => {
         expect(enCola.lastError).toMatch('Falta configurar el Token');
     });
 
+    it.each([
+        ['prenda nueva en la principal', 0],
+        ['prenda que la principal ya tenía', 3],
+    ])('un código igual al de otra prenda enviada antes no mezcla el stock: %s', async (_caso, jeansPrevios) => {
+        const polera = await principal.crearPrenda({ name: 'POLERA', stock: 2 });
+        const jean = await suc2.crearPrenda({ name: 'JEAN', stock: 2 });
+        if (jeansPrevios) await principal.crearPrenda({ name: 'JEAN', stock: jeansPrevios });
+        // Cada tienda numera sus etiquetas por su cuenta: las dos tienen la misma.
+        expect(jean.etiquetas[0]).toBe(polera.etiquetas[0]);
+
+        await principal.trasladar(polera.etiquetas[0], S1);
+        await suc2.trasladar(jean.etiquetas[0], PRINCIPAL);
+        const [{ items }] = await principal.recibirTodo();
+
+        expect(await principal.inventario()).toEqual({ POLERA: 1, JEAN: jeansPrevios + 1 });
+        expect(items[0].shortCode).not.toBe(polera.etiquetas[0]);
+        expect(await principal.etiquetasLibres('JEAN')).toBe(jeansPrevios + 1);
+
+        // La POLERA todavía puede volver a su lugar.
+        const [enSuc1] = await suc1.recibirTodo();
+        await suc1.trasladar(enSuc1.items[0].shortCode, PRINCIPAL);
+        await principal.recibirTodo();
+        expect(await principal.inventario()).toEqual({ POLERA: 2, JEAN: jeansPrevios + 1 });
+    });
+
     it('sin Internet el traslado no se pierde: queda en cola y llega al reenviar', async () => {
         const { etiquetas } = await principal.crearPrenda({ name: 'CHOMPA', stock: 2 });
         nube.fallar('/api/traslados/enviar', 'sin_red');
@@ -324,24 +349,6 @@ describeConNube('Botón diario: tienda principal → tienda virtual', () => {
 });
 
 describeConNube('Errores de stock encontrados (sin arreglar)', () => {
-    errorConocido(
-        'ERROR 2: si el código coincide con una prenda enviada antes, la recepción suma a OTRA prenda',
-        { correcto: { POLERA: 1, JEAN: 1 }, hoy: { POLERA: 2, JEAN: 0 } },
-        async () => {
-            const principal = await abrirTienda(PRINCIPAL);
-            const suc2 = await abrirTienda(S2);
-            const polera = await principal.crearPrenda({ name: 'POLERA', stock: 2 });
-            const jean = await suc2.crearPrenda({ name: 'JEAN', stock: 2 });
-            // Cada tienda numera sus etiquetas por su cuenta: las dos tienen la misma.
-            expect(jean.etiquetas[0]).toBe(polera.etiquetas[0]);
-
-            await principal.trasladar(polera.etiquetas[0], S1);
-            await suc2.trasladar(jean.etiquetas[0], PRINCIPAL);
-            await principal.recibirTodo();
-            return { POLERA: await principal.stock('POLERA'), JEAN: await principal.stock('JEAN') };
-        }
-    );
-
     errorConocido(
         'ERROR 3: cambiar talla o color en el POS duplica el stock en la web',
         { correcto: { pos: 2, web: 2 }, hoy: { pos: 2, web: 4 } },

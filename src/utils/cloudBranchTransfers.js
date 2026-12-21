@@ -164,6 +164,23 @@ export function filtrarBandejaEntrante(traslados = [], localBranch = SUCURSAL_LO
     return resultado.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
 }
 
+const normPrenda = (v) => String(v ?? '').trim().toUpperCase();
+
+const mismoNombreTallaColor = (a, b) =>
+    normPrenda(a.name) === normPrenda(b.name) &&
+    normPrenda(a.size) === normPrenda(b.size) &&
+    normPrenda(a.color) === normPrenda(b.color);
+
+/**
+ * ¿La prenda del paquete es ese producto local? El código corto NO sirve para
+ * saberlo: cada tienda numera sus etiquetas por su cuenta y los números se repiten.
+ */
+export function esMismaPrenda(item, producto) {
+    if (!item || !producto) return false;
+    if (item.globalId && item.globalId === producto.globalId) return true;
+    return Boolean(normPrenda(item.name)) && mismoNombreTallaColor(item, producto);
+}
+
 /**
  * Busca si ya existe un producto compatible en el catálogo local de esta tienda:
  * 1. Coincidencia exacta por `globalId`.
@@ -178,19 +195,6 @@ export function buscarProductoCompatibleLocal(item, products = []) {
         if (byGlobal) return byGlobal;
     }
 
-    const norm = (v) => String(v ?? '').trim().toUpperCase();
-    const targetName = norm(item.name);
-    const targetSize = norm(item.size);
-    const targetColor = norm(item.color);
-
-    if (!targetName) return null;
-
-    return (
-        activos.find(
-            p =>
-                norm(p.name) === targetName &&
-                norm(p.size) === targetSize &&
-                norm(p.color) === targetColor
-        ) || null
-    );
+    if (!normPrenda(item.name)) return null;
+    return activos.find((p) => mismoNombreTallaColor(item, p)) || null;
 }
