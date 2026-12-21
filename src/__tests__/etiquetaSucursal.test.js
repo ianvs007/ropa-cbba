@@ -75,6 +75,18 @@ describe('dibujarSucursalEtiqueta', () => {
         expect(doc.getTextWidth(text.mock.calls[0][0])).toBeLessThanOrEqual(ETIQUETA.ancho - 4);
     });
 
+    it('el PDF generado lleva la sucursal en Helvetica-Bold y negro', () => {
+        const { doc } = dibujar('S. TIENDA PRINCIPAL');
+        const pdf = doc.output();
+        const bloque = pdf.match(/BT\n(?:(?!ET)[\s\S])*\(S\. TIENDA PRINCIPAL\) Tj/)[0];
+        const [, fuente, tamano] = bloque.match(/\/(F\d+) ([\d.]+) Tf/);
+        const objeto = pdf.match(new RegExp(`/${fuente} (\\d+) 0 R`))[1];
+        const definicion = pdf.match(new RegExp(`\\n${objeto} 0 obj[\\s\\S]*?endobj`))[0];
+        expect(definicion).toMatch(/\/BaseFont \/Helvetica-Bold\n/);
+        expect(Number(tamano)).toBe(TAMANO_SUCURSAL_MAX);
+        expect(bloque).toMatch(/\n0\.? g\n/);
+    });
+
     it('no dibuja nada si no hay sucursal', () => {
         expect(dibujar('').text).not.toHaveBeenCalled();
     });
