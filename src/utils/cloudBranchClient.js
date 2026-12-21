@@ -3,7 +3,6 @@ import {
     ensureBranchExists,
     generateUniqueBarcode,
     getLocalISOString,
-    obtenerConfigSyncV2,
     registerBranchTransferInProduct,
 } from '../db';
 import {
@@ -42,9 +41,9 @@ export async function guardarSucursalLocal(nombre) {
  * Obtiene URL base y token Bearer de la nube configurados en /sync.
  */
 async function obtenerCredencialesNube() {
-    const cfg = await obtenerConfigSyncV2();
-    const base = String(cfg?.url || URL_TIENDA_DEFAULT).replace(/\/+$/, '');
-    const token = String(cfg?.token || '').trim();
+    const [url, tok] = await Promise.all([db.settings.get('syncUrl'), db.settings.get('syncToken')]);
+    const base = String(url?.value || URL_TIENDA_DEFAULT).replace(/\/+$/, '');
+    const token = String(tok?.value || '').trim();
     return { base, token };
 }
 

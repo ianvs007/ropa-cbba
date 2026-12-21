@@ -149,6 +149,21 @@ describeConNube('Traslados entre tiendas', () => {
         expect(await principal.stock('SACO')).toBe(1);
     });
 
+    it('el traslado usa el token guardado en /sync y llega a la nube', async () => {
+        const { etiquetas } = await principal.crearPrenda({ name: 'PANTALON', stock: 2 });
+        await principal.trasladar(etiquetas[0], S1);
+        expect(nube.uno('SELECT COUNT(*) AS n FROM traslados_buzon').n).toBe(1);
+        expect(await principal.colaDeEnvio()).toHaveLength(0);
+    });
+
+    it('sin token configurado el traslado queda en cola con el motivo', async () => {
+        const { etiquetas } = await principal.crearPrenda({ name: 'PANTALON', stock: 2 });
+        await principal.db.settings.delete('syncToken');
+        await principal.trasladar(etiquetas[0], S1);
+        const [enCola] = await principal.colaDeEnvio();
+        expect(enCola.lastError).toMatch('Falta configurar el Token');
+    });
+
     it('sin Internet el traslado no se pierde: queda en cola y llega al reenviar', async () => {
         const { etiquetas } = await principal.crearPrenda({ name: 'CHOMPA', stock: 2 });
         nube.fallar('/api/traslados/enviar', 'sin_red');
@@ -309,27 +324,6 @@ describeConNube('Botón diario: tienda principal → tienda virtual', () => {
 });
 
 describeConNube('Errores de stock encontrados (sin arreglar)', () => {
-    errorConocido(
-        'ERROR 1: el traslado nunca llega a la nube aunque el token esté guardado en /sync',
-        {
-            correcto: { enviadosALaNube: 1, enCola: 0, motivo: null },
-            hoy: { enviadosALaNube: 0, enCola: 1, motivo: 'Falta configurar el Token de sincronización en /sync.' },
-        },
-        async () => {
-            const principal = await abrirTienda(PRINCIPAL, { conTokenEnBuzon: false });
-            const { etiquetas } = await principal.crearPrenda({ name: 'PANTALON', stock: 2 });
-            await principal.sincronizar(); // con el mismo token, el stock sí sube
-            expect(nube.stockWeb('PANTALON')).toBe(2);
-            await principal.trasladar(etiquetas[0], S1);
-            const cola = await principal.colaDeEnvio();
-            return {
-                enviadosALaNube: nube.uno('SELECT COUNT(*) AS n FROM traslados_buzon').n,
-                enCola: cola.length,
-                motivo: cola[0]?.lastError ?? null,
-            };
-        }
-    );
-
     errorConocido(
         'ERROR 2: si el código coincide con una prenda enviada antes, la recepción suma a OTRA prenda',
         { correcto: { POLERA: 1, JEAN: 1 }, hoy: { POLERA: 2, JEAN: 0 } },

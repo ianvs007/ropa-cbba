@@ -10,34 +10,11 @@ import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/re
 import { vi } from 'vitest';
 import { TOKEN_NUBE, URL_NUBE } from './nubeReal';
 
-/**
- * @param {string} sucursal
- * @param {Object} [opts]
- * @param {boolean} [opts.conTokenEnBuzon=true]  Hoy el buzón de traslados no lee el
- *   token guardado en /sync (ver ERROR 1 en stockSucursales.test.jsx). Para poder
- *   probar lo que viene después, las tiendas se crean con ese dato ya entregado.
- *   Con `false` se usa el código tal cual está.
- */
-export async function abrirTienda(sucursal, { conTokenEnBuzon = true } = {}) {
+/** @param {string} sucursal Nombre de esta tienda, como se configura en /sync. */
+export async function abrirTienda(sucursal) {
     vi.resetModules();
     Dexie.dependencies.indexedDB = new IDBFactory();
     Dexie.dependencies.IDBKeyRange = IDBKeyRange;
-
-    if (conTokenEnBuzon) {
-        vi.doMock('../../db', async (original) => {
-            const real = await original();
-            return {
-                ...real,
-                obtenerConfigSyncV2: async () => ({
-                    ...(await real.obtenerConfigSyncV2()),
-                    url: URL_NUBE,
-                    token: TOKEN_NUBE,
-                }),
-            };
-        });
-    } else {
-        vi.doUnmock('../../db');
-    }
 
     const dbMod = await import('../../db');
     const sync = await import('../../utils/syncV2Cliente');
