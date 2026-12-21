@@ -3,7 +3,6 @@ import {
     ensureBranchExists,
     generateUniqueBarcode,
     getLocalISOString,
-    obtenerConfigSyncV2,
     registerBranchTransferInProduct,
 } from '../db';
 import {
@@ -14,6 +13,7 @@ import {
     CLAVE_SUCURSAL_LOCAL,
     SUCURSAL_LOCAL_DEFAULT,
     buscarProductoCompatibleLocal,
+    esMismaPrenda,
     filtrarBandejaEntrante,
     normalizarNombreSucursal,
     validarPaqueteTraslado,
@@ -42,9 +42,9 @@ export async function guardarSucursalLocal(nombre) {
  * Obtiene URL base y token Bearer de la nube configurados en /sync.
  */
 async function obtenerCredencialesNube() {
-    const cfg = await obtenerConfigSyncV2();
-    const base = String(cfg?.url || URL_TIENDA_DEFAULT).replace(/\/+$/, '');
-    const token = String(cfg?.token || '').trim();
+    const [url, tok] = await Promise.all([db.settings.get('syncUrl'), db.settings.get('syncToken')]);
+    const base = String(url?.value || URL_TIENDA_DEFAULT).replace(/\/+$/, '');
+    const token = String(tok?.value || '').trim();
     return { base, token };
 }
 
@@ -294,8 +294,16 @@ export async function aplicarRecepcionPaqueteLocal(
             targetProductId: overrideTargetProductId || null,
         });
 
+        // Un código que salió antes de esta tienda solo es un retorno si vuelve la
+        // MISMA prenda; si es otra con el mismo número, recibe un código libre.
+        const esRetorno =
+            evalCode.status === 'retorno_mismo_producto' &&
+            (Boolean(overrideTargetProductId) || esMismaPrenda(item, evalCode.conflictProduct));
+
         let codigoFinal = evalCode.shortCode;
-        if (!evalCode.valido && evalCode.status === 'colision') {
+        if (evalCode.status === 'retorno_mismo_producto' && !esRetorno) {
+            codigoFinal = sugerirCodigoLibre(products, barcodes, []);
+        } else if (!evalCode.valido && evalCode.status === 'colision') {
             if (evalCode.conflictProduct && !overrideTargetProductId) {
                 codigoFinal = sugerirCodigoLibre(products, barcodes, []);
             } else {
@@ -306,7 +314,7 @@ export async function aplicarRecepcionPaqueteLocal(
         // 1) Si es retorno de unidad que salió antes, o se encontró producto compatible
         const productoCompatible =
             (overrideTargetProductId && products.find((p) => p.id === overrideTargetProductId)) ||
-            (evalCode.status === 'retorno_mismo_producto' && evalCode.conflictProduct) ||
+            (esRetorno && evalCode.conflictProduct) ||
             buscarProductoCompatibleLocal(item, products);
 
         if (productoCompatible) {

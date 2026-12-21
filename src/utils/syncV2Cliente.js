@@ -27,6 +27,7 @@ import {
     aplicarPlanEventos,
 } from '../db';
 import { codigosDuplicadosEnFilas } from './syncExcel';
+import { CLAVE_SUCURSAL_LOCAL, motivoBloqueoSyncWeb } from './cloudBranchTransfers';
 import {
     CLAVES_SYNC_V2,
     TAM_LOTE_SNAPSHOT,
@@ -193,6 +194,9 @@ export async function sincronizarV2({ onProgreso, desactivarAusentes = true } = 
     const inicio = Date.now();
     try {
         onProgreso?.({ fase: 'preparando' });
+        // Antes de cualquier llamada: una sucursal tampoco debe bajar ni confirmar ventas web.
+        const bloqueo = motivoBloqueoSyncWeb((await db.settings.get(CLAVE_SUCURSAL_LOCAL))?.value);
+        if (bloqueo) throw new ErrorSync(bloqueo, { fase: 'preparando' });
         const { base, token } = await leerConexion();
         const completados = await garantizarGlobalIds();
         const config = await obtenerConfigSyncV2();
