@@ -25,6 +25,7 @@ export const URL_NUBE = 'https://tienda.prueba';
 export const TOKEN_NUBE = 'token-de-prueba';
 
 const RUTAS = {
+    'POST /api/sync': 'api/sync.js',
     'GET /api/sync/v2/eventos': 'api/sync/v2/eventos.js',
     'POST /api/sync/v2/ack': 'api/sync/v2/ack.js',
     'POST /api/sync/v2/snapshot': 'api/sync/v2/snapshot.js',
@@ -105,6 +106,8 @@ export async function crearNube() {
     }
     const pedidoAdmin = await importarHandler('api/admin/pedidos/[codigo].js');
 
+    const tokensAdmin = await importarHandler('api/admin/api-tokens.js');
+
     const fallas = [];
     const llamadas = [];
 
@@ -179,6 +182,24 @@ export async function crearNube() {
             });
             return { status: r.status, ...(await r.json()) };
         },
+        /** Token propio de una tienda, creado como en el admin web → Ajustes. */
+        async crearToken(sucursal, alcance = ['traslados']) {
+            const r = await tokensAdmin.onRequestPost({
+                env,
+                request: new Request(`${URL_NUBE}/api/admin/api-tokens`, {
+                    method: 'POST',
+                    body: JSON.stringify({ nombre: sucursal, sucursal, alcance }),
+                }),
+            });
+            return (await r.json()).token;
+        },
+        /** Todo lo que define el catálogo y el stock web, para comprobar que no cambió. */
+        fotoWeb: () =>
+            Object.fromEntries(
+                ['products', 'product_variants', 'product_etiquetas', 'stock_log', 'stock_eventos', 'sync_dispositivos'].map(
+                    (t) => [t, todos(`SELECT * FROM ${t}`)]
+                )
+            ),
         async cancelarPedido(codigo) {
             const r = await pedidoAdmin.onRequestPut({
                 env,

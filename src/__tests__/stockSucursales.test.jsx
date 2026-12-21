@@ -13,7 +13,8 @@
  */
 import process from 'node:process';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { crearNube, DIR_NUBE } from './soporte/nubeReal';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { crearNube, DIR_NUBE, URL_NUBE } from './soporte/nubeReal';
 import { abrirTienda } from './soporte/tiendas';
 
 vi.setConfig({ testTimeout: 60000, hookTimeout: 60000 });
@@ -365,6 +366,130 @@ describeConNube('Botón diario: tienda principal → tienda virtual', () => {
         await principal.sincronizar();
         expect(nube.catalogo()).toEqual({ JEAN: 2 });
     });
+});
+
+/**
+ * Regla de Alain (21/12/2026): solo TIENDA PRINCIPAL sincroniza con la tienda
+ * virtual. Las sucursales no; entre tiendas físicas sí hay traslados.
+ */
+describeConNube('Regla: solo la principal sincroniza con la web; entre tiendas hay traslados', () => {
+    let tiendas;
+    beforeEach(async () => {
+        tiendas = {
+            [PRINCIPAL]: await abrirTienda(PRINCIPAL),
+            [S1]: await abrirTienda(S1),
+            [S2]: await abrirTienda(S2),
+        };
+    });
+
+    it.each([
+        [PRINCIPAL, S1], [PRINCIPAL, S2], [S1, PRINCIPAL], [S1, S2], [S2, PRINCIPAL], [S2, S1],
+    ])('traslado %s → %s: mueve el stock y no cambia nada en la web', async (origen, destino) => {
+        for (const t of Object.values(tiendas)) await t.crearPrenda({ name: 'PANTALON', stock: 3 });
+        await tiendas[PRINCIPAL].sincronizar();
+        const web = nube.fotoWeb();
+        nube.llamadas.length = 0;
+
+        const [etiqueta] = (await tiendas[origen].unidades('PANTALON')).map((u) => u.shortCode);
+        await tiendas[origen].trasladar(etiqueta, destino);
+        await tiendas[destino].recibirTodo();
+
+        const esperado = { [PRINCIPAL]: 3, [S1]: 3, [S2]: 3 };
+        esperado[origen]--;
+        esperado[destino]++;
+        for (const [nombre, t] of Object.entries(tiendas)) {
+            expect([nombre, await t.stock('PANTALON')]).toEqual([nombre, esperado[nombre]]);
+        }
+        expect(nube.fotoWeb()).toEqual(web);
+        expect(nube.llamadas.filter((l) => !l.includes('/api/traslados/'))).toEqual([]);
+
+        // La web cambia recién cuando la principal sincroniza, y solo con SU stock.
+        await tiendas[PRINCIPAL].sincronizar();
+        expect(nube.catalogo()).toEqual({ PANTALON: esperado[PRINCIPAL] });
+    });
+
+    it('la sincronización automática funciona en la principal y se bloquea en una sucursal', async () => {
+        await tiendas[PRINCIPAL].crearPrenda({ name: 'POLERA', stock: 3 });
+        await tiendas[S1].crearPrenda({ name: 'SOLO EN SUCURSAL', stock: 5 });
+        expect(await tiendas[PRINCIPAL].correrSincronizacionAutomatica()).toBeNull();
+        expect(nube.catalogo()).toEqual({ POLERA: 3 });
+
+        nube.llamadas.length = 0;
+        expect(await tiendas[S1].correrSincronizacionAutomatica()).toMatch('Esta tienda es "SUCURSAL 1"');
+        expect(nube.llamadas).toEqual([]);
+        expect(nube.catalogo()).toEqual({ POLERA: 3 });
+    });
+
+    it('una tienda sin nombre no lo trae escrito ni puede guardarlo vacío', async () => {
+        const suc1 = tiendas[S1];
+        await suc1.db.settings.delete('branchSync.localBranch');
+        await suc1.enPantallaSync(async (campo) => {
+            const guardar = campo.parentElement.querySelector('button');
+            expect(campo.value).toBe('');
+            expect(guardar.disabled).toBe(true);
+            fireEvent.change(campo, { target: { value: 'sucursal 1' } });
+            fireEvent.click(guardar);
+            await waitFor(() => screen.getByText(/Identidad de esta tienda guardada/));
+        });
+        expect(await suc1.nombreGuardado()).toBe(S1);
+    });
+
+    describe('con un token propio por sucursal (alcance traslados)', () => {
+        beforeEach(async () => {
+            await tiendas[S1].usarToken(await nube.crearToken(S1));
+            await tiendas[S2].usarToken(await nube.crearToken(S2));
+        });
+
+        it('los traslados siguen funcionando entre todas las tiendas', async () => {
+            const { etiquetas } = await tiendas[S1].crearPrenda({ name: 'BLUSA', stock: 3 });
+            await tiendas[S1].trasladar(etiquetas[0], S2);
+            await tiendas[S1].trasladar(etiquetas[1], PRINCIPAL);
+            await tiendas[S2].recibirTodo();
+            await tiendas[PRINCIPAL].recibirTodo();
+            for (const t of Object.values(tiendas)) expect(await t.stock('BLUSA')).toBe(1);
+        });
+
+        it('aunque la sucursal se llame TIENDA PRINCIPAL por error, la nube la rechaza', async () => {
+            await tiendas[PRINCIPAL].crearPrenda({ name: 'POLERA', stock: 3 });
+            await tiendas[S1].crearPrenda({ name: 'SOLO EN SUCURSAL', stock: 5 });
+            await tiendas[PRINCIPAL].sincronizar();
+            const web = nube.fotoWeb();
+            await tiendas[S1].buzon.guardarSucursalLocal(PRINCIPAL);
+
+            await expect(tiendas[S1].sincronizar()).rejects.toThrow('no tiene permiso');
+            // Tampoco puede ver ni recibir lo que va dirigido a la principal.
+            await expect(tiendas[S1].bandeja()).rejects.toThrow('solo puede consultar');
+            expect(nube.fotoWeb()).toEqual(web);
+        });
+
+        it('la nube rechaza ese token en todas las rutas de sincronización', async () => {
+            const token = await nube.crearToken(S1);
+            const rutas = ['GET /api/sync/v2/eventos', 'POST /api/sync/v2/ack', 'POST /api/sync/v2/snapshot',
+                'POST /api/sync/v2/etiquetas', 'POST /api/sync/v2/finalizar', 'POST /api/sync'];
+            for (const ruta of rutas) {
+                const [method, camino] = ruta.split(' ');
+                const r = await nube.fetch(`${URL_NUBE}${camino}`, {
+                    method,
+                    headers: { Authorization: `Bearer ${token}` },
+                    ...(method === 'POST' ? { body: '{}' } : {}),
+                });
+                expect([ruta, r.status]).toEqual([ruta, 403]);
+            }
+        });
+    });
+
+    errorConocido(
+        'RIESGO: con el token general, una sucursal guardada como TIENDA PRINCIPAL reemplaza el catálogo web',
+        { correcto: { POLERA: 3 }, hoy: { 'SOLO EN SUCURSAL': 5 } },
+        async () => {
+            await tiendas[PRINCIPAL].crearPrenda({ name: 'POLERA', stock: 3 });
+            await tiendas[S1].crearPrenda({ name: 'SOLO EN SUCURSAL', stock: 5 });
+            await tiendas[PRINCIPAL].sincronizar();
+            await tiendas[S1].buzon.guardarSucursalLocal(PRINCIPAL);
+            await tiendas[S1].sincronizar().catch(() => {});
+            return nube.catalogo();
+        }
+    );
 });
 
 describeConNube('Errores de stock encontrados (sin arreglar)', () => {

@@ -22,6 +22,8 @@ export async function abrirTienda(sucursal) {
     const { UserProvider } = await import('../../contexts/UserContext');
     const { default: POS } = await import('../../components/POS');
     const { default: TransferModal } = await import('../../components/TransferModal');
+    const { default: Sync } = await import('../../components/Sync');
+    const { useSyncAutomatica } = await import('../../hooks/useSyncAutomatica');
     const { db } = dbMod;
     await dbMod.inicializacionUsuarios;
 
@@ -121,6 +123,37 @@ export async function abrirTienda(sucursal) {
             const recibidos = [];
             for (const p of await tienda.bandeja()) recibidos.push(await tienda.recibir(p));
             return recibidos;
+        },
+
+        usarToken: (token) => db.settings.put({ key: 'syncToken', value: token }),
+        nombreGuardado: async () => (await db.settings.get('branchSync.localBranch'))?.value ?? null,
+        /** Muestra la pantalla /sync mientras corre `acciones`. */
+        async enPantallaSync(acciones) {
+            render(<UserProvider><Sync /></UserProvider>);
+            try {
+                await acciones(await screen.findByPlaceholderText('TIENDA PRINCIPAL o SUCURSAL 1'));
+            } finally {
+                cleanup();
+            }
+        },
+        /** Deja el POS abierto con la sincronización automática encendida, sin esperar los 20 s. */
+        async correrSincronizacionAutomatica() {
+            await db.settings.put({ key: 'syncV2.auto', value: '1' });
+            const real = globalThis.setTimeout;
+            const espia = vi.spyOn(globalThis, 'setTimeout')
+                .mockImplementation((fn, ms, ...args) => real(fn, ms === 20000 ? 300 : ms, ...args));
+            const Automatica = () => { useSyncAutomatica(true); return null; };
+            render(<Automatica />);
+            try {
+                await waitFor(async () => {
+                    const [ok, error] = await db.settings.bulkGet(['syncV2.ultimaOk', 'syncV2.ultimoError']);
+                    if (!ok?.value && !error?.value) throw new Error('La sincronización automática no corrió');
+                }, { timeout: 5000 });
+            } finally {
+                cleanup();
+                espia.mockRestore();
+            }
+            return (await db.settings.get('syncV2.ultimoError'))?.value || null;
         },
 
         /** El botón "Sincronizar ahora" (solo lo usa la tienda principal). */
