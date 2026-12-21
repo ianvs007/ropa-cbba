@@ -26,3 +26,33 @@ export function formatearSucursalEtiqueta(raw) {
 
     return `S. ${nombre}`;
 }
+
+export const TAMANO_SUCURSAL_MAX = 8;
+export const TAMANO_SUCURSAL_MIN = 6;
+
+/**
+ * Dibuja la sucursal al pie de la etiqueta en negrita y negro pleno (el gris
+ * se imprime tramado y sale borroso). Usa la letra más grande que quepa en una
+ * línea; si ni la mínima alcanza, recorta el texto a la primera línea.
+ *
+ * @param {import('jspdf').jsPDF} doc documento en mm
+ * @param {string} texto resultado de formatearSucursalEtiqueta
+ * @param {{ x: number, y: number, ancho: number, alto: number }} etiqueta
+ */
+export function dibujarSucursalEtiqueta(doc, texto, { x, y, ancho, alto }) {
+    if (!texto) return;
+    const maxAncho = ancho - 4;
+
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(0);
+
+    let tamano = TAMANO_SUCURSAL_MAX;
+    doc.setFontSize(tamano);
+    while (tamano > TAMANO_SUCURSAL_MIN && doc.getTextWidth(texto) > maxAncho) {
+        tamano -= 0.5;
+        doc.setFontSize(tamano);
+    }
+
+    const [linea] = doc.splitTextToSize(texto, maxAncho);
+    doc.text(linea, x + ancho / 2, y + alto - 1.8, { align: 'center' });
+}

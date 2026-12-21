@@ -1,5 +1,11 @@
-import { describe, it, expect } from 'vitest';
-import { formatearSucursalEtiqueta } from '../utils/etiquetaSucursal';
+import { describe, it, expect, vi } from 'vitest';
+import { jsPDF } from 'jspdf';
+import {
+    TAMANO_SUCURSAL_MAX,
+    TAMANO_SUCURSAL_MIN,
+    dibujarSucursalEtiqueta,
+    formatearSucursalEtiqueta,
+} from '../utils/etiquetaSucursal';
 
 describe('formatearSucursalEtiqueta', () => {
     it('abreviado SUCURSAL al inicio como S. y deja el resto', () => {
@@ -30,5 +36,46 @@ describe('formatearSucursalEtiqueta', () => {
     it('si solo dice SUCURSAL, queda S.', () => {
         expect(formatearSucursalEtiqueta('SUCURSAL')).toBe('S.');
         expect(formatearSucursalEtiqueta('sucursal')).toBe('S.');
+    });
+});
+
+describe('dibujarSucursalEtiqueta', () => {
+    const ETIQUETA = { x: 8, y: 15, ancho: 50, alto: 30 };
+
+    const dibujar = (texto) => {
+        const doc = new jsPDF({ unit: 'mm', format: [215.9, 330.2] });
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(80);
+        const text = vi.spyOn(doc, 'text');
+        dibujarSucursalEtiqueta(doc, texto, ETIQUETA);
+        return { doc, text };
+    };
+
+    it('usa negrita, negro pleno y el tamaño máximo con un nombre normal', () => {
+        const { doc, text } = dibujar('S. TIENDA PRINCIPAL');
+        expect(doc.getFont().fontStyle).toBe('bold');
+        expect(doc.getTextColor()).toBe('#000000');
+        expect(doc.getFontSize()).toBe(TAMANO_SUCURSAL_MAX);
+        expect(text.mock.calls[0][0]).toBe('S. TIENDA PRINCIPAL');
+    });
+
+    it('achica la letra para que un nombre largo entre completo', () => {
+        const nombre = 'S. AVENIDA HEROINAS ESQ. JUNIN';
+        const { doc, text } = dibujar(nombre);
+        expect(doc.getFontSize()).toBeLessThan(TAMANO_SUCURSAL_MAX);
+        expect(doc.getFontSize()).toBeGreaterThanOrEqual(TAMANO_SUCURSAL_MIN);
+        expect(text.mock.calls[0][0]).toBe(nombre);
+        expect(doc.getTextWidth(nombre)).toBeLessThanOrEqual(ETIQUETA.ancho - 4);
+    });
+
+    it('un nombre larguísimo se recorta sin salirse ni bajar del mínimo', () => {
+        const { doc, text } = dibujar('S. ' + 'CENTRO COMERCIAL '.repeat(8).trim());
+        expect(doc.getFontSize()).toBe(TAMANO_SUCURSAL_MIN);
+        expect(text).toHaveBeenCalledTimes(1);
+        expect(doc.getTextWidth(text.mock.calls[0][0])).toBeLessThanOrEqual(ETIQUETA.ancho - 4);
+    });
+
+    it('no dibuja nada si no hay sucursal', () => {
+        expect(dibujar('').text).not.toHaveBeenCalled();
     });
 });
