@@ -4,7 +4,7 @@ import { db, syncClosureIfDateExists, getLocalISOString } from '../db';
 import { ClipboardList, X, Printer, Filter, RotateCcw, XCircle, Package, CheckCircle, Tag, Receipt, DollarSign, TrendingUp, Wallet, CreditCard, User } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import { printTicketGlobal, printCashClosuresReport } from '../utils';
-import { montoImpresoRecibido } from '../utils/cobro';
+import { montoImpresoRecibido, PAGO_HIBRIDO } from '../utils/cobro';
 import useSecureDate from '../hooks/useSecureDate';
 import { useUser } from '../contexts/UserContext';
 import { ventaVisibleParaUsuario, abonoVisibleParaUsuario } from '../utils/historialFiltro';
@@ -452,6 +452,12 @@ export default function SalesHistory() {
                                                     <span className="w-fit rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-bold uppercase text-violet-800">
                                                         Venta en línea
                                                     </span>
+                                                ) : s.paymentMethod === PAGO_HIBRIDO ? (
+                                                    <>
+                                                        <span className="badge-blue w-fit">Híbrido</span>
+                                                        <span className="text-[10px] text-green-700">Efectivo: <b>{currency}{(s.cashAmount || 0).toFixed(2)}</b></span>
+                                                        <span className="text-[10px] text-blue-700">QR: <b>{currency}{(s.qrAmount || 0).toFixed(2)}</b></span>
+                                                    </>
                                                 ) : (
                                                     <span className="badge-blue capitalize w-fit">{s.paymentMethod}</span>
                                                 )}
@@ -478,7 +484,7 @@ export default function SalesHistory() {
                                             <div className="flex items-center gap-2">
                                                 <button onClick={() => {
                                                     const enriched = enrichItems(s.items, s.date);
-                                                    printTicketGlobal(s.id, enriched, s.total, s.paymentMethod || 'historial', montoImpresoRecibido(s), s.change ?? 0, { name: s.sellerName }, s.discount || 0, s.clientName ? { name: s.clientName, phone: s.clientPhone } : null, s.description || null);
+                                                    printTicketGlobal(s.id, enriched, s.total, s.paymentMethod || 'historial', montoImpresoRecibido(s), s.change ?? 0, { name: s.sellerName }, s.discount || 0, s.clientName ? { name: s.clientName, phone: s.clientPhone } : null, s.description || null, { cashAmount: s.cashAmount, qrAmount: s.qrAmount });
                                                 }} className="text-blue-500 hover:text-blue-700 transition-colors" title="Reimprimir Nota de Venta"><Printer size={15} /></button>
                                                 {user?.role === 'admin' && (
                                                     <button

@@ -1,11 +1,12 @@
 import { jsPDF } from 'jspdf';
 import { db } from './db';
+import { PAGO_HIBRIDO, totalesPorMetodo } from './utils/cobro';
 
 /**
  * Función global para imprimir un ticket de venta
  * Utilizada tanto en el Punto de Venta (POS) como en el Historial de Ventas
  */
-export const printTicketGlobal = async (saleId, cart, total, payment, receivedVal, changeAmount, user, discount = 0, client = null, description = null) => {
+export const printTicketGlobal = async (saleId, cart, total, payment, receivedVal, changeAmount, user, discount = 0, client = null, description = null, hibrido = null) => {
     // Obtener configuración desde Dexie
     const settingsArr = await db.settings.toArray();
     const settings = {};
@@ -144,10 +145,16 @@ export const printTicketGlobal = async (saleId, cart, total, payment, receivedVa
     
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(9);
-    doc.text(`Pago: ${payment.toUpperCase()}`, pageWidth - 10, y, { align: 'right' }); y += 5;
+    const esHibrido = payment === PAGO_HIBRIDO;
+    doc.text(`Pago: ${esHibrido ? 'HÍBRIDO (EFECTIVO + QR)' : payment.toUpperCase()}`, pageWidth - 10, y, { align: 'right' }); y += 5;
     if (payment === 'efectivo' && receivedVal) {
         doc.text(`Recibido: ${currency}${receivedVal.toFixed(2)}`, pageWidth - 10, y, { align: 'right' }); y += 5;
         doc.text(`Cambio: ${currency}${Math.max(0, changeAmount).toFixed(2)}`, pageWidth - 10, y, { align: 'right' }); y += 5;
+    }
+
+    if (esHibrido) {
+        doc.text(`Efectivo: ${currency}${(Number(hibrido?.cashAmount) || 0).toFixed(2)}`, pageWidth - 10, y, { align: 'right' }); y += 5;
+        doc.text(`QR: ${currency}${(Number(hibrido?.qrAmount) || 0).toFixed(2)}`, pageWidth - 10, y, { align: 'right' }); y += 5;
     }
 
     doc.setFontSize(9);
@@ -292,12 +299,8 @@ export const printCashCloseGlobal = async (data, currency = 'Bs.') => {
         doc.setFontSize(9);
         doc.text('No hubo ventas directas en esta fecha.', 30, y); y += 6;
     } else {
-        // Agrupar por método
-        const grouped = directSales.reduce((acc, v) => {
-            const m = v.method || 'efectivo';
-            acc[m] = (acc[m] || 0) + v.amount;
-            return acc;
-        }, {});
+        // Agrupar por método (las ventas híbridas se reparten entre efectivo y QR)
+        const grouped = totalesPorMetodo(directSales);
         
         Object.entries(grouped).forEach(([method, amount]) => {
             const label = method === 'efectivo' ? '• Efectivo' : `• ${method.toUpperCase()}`;

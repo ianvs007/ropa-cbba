@@ -1,5 +1,6 @@
 import { db } from './schema';
 import { filterClosureMovements } from '../utils/closureMovements';
+import { desglosePago } from '../utils/cobro';
 import { findPendingClosureDates, planMassRegularization } from '../utils/pendingClosures';
 import { agruparDuplicadosProductos, planificarReasignacionDuplicados } from '../utils/duplicateShortCodes';
 import { planificarAlineacionEtiquetas } from '../utils/alinearCodigosEtiqueta';
@@ -988,10 +989,12 @@ export async function calculateClosureData(date, userId = null, shiftId = null, 
 
         const totalSales = allMoneyIn.reduce((s, v) => s + v.amount, 0);
 
-        const cashSales = filteredSales.filter(s => s.paymentMethod === 'efectivo').reduce((s, v) => s + (v.total || 0), 0);
+        // Una venta híbrida suma su parte en efectivo al cajón y su parte QR al banco.
+        const ventasConMetodo = filteredSales.filter(s => s.paymentMethod);
+        const cashSales = ventasConMetodo.reduce((s, v) => s + desglosePago(v).efectivo, 0);
         const cashReservations = filteredRes.filter(p => p.paymentMethod === 'efectivo').reduce((s, v) => s + (v.amount || 0), 0);
         
-        const qrSales = filteredSales.filter(v => v.paymentMethod === 'qr').reduce((s, v) => s + (v.total || 0), 0);
+        const qrSales = ventasConMetodo.reduce((s, v) => s + desglosePago(v).qr, 0);
         const qrReservations = filteredRes.filter(v => v.paymentMethod === 'qr').reduce((s, v) => s + (v.amount || 0), 0);
 
         const totalExpenses = filteredExp.reduce((s, v) => s + (v.amount || 0), 0);
