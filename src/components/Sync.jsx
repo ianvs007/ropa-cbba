@@ -12,7 +12,7 @@ import { useNotification } from '../hooks/useNotification';
 import { filasStockParaExportar, codigosDuplicadosEnFilas } from '../utils/syncExcel';
 import { CLAVES_SYNC_V2, INTERVALO_AUTO_DEFAULT_MIN, armarFilasSnapshot, armarFilasEtiquetas } from '../utils/syncV2';
 import { sincronizarV2, estaSincronizando, URL_TIENDA_DEFAULT } from '../utils/syncV2Cliente';
-import { CLAVE_SUCURSAL_LOCAL, SUCURSAL_LOCAL_DEFAULT } from '../utils/cloudBranchTransfers';
+import { CLAVE_SUCURSAL_LOCAL } from '../utils/cloudBranchTransfers';
 import { guardarSucursalLocal, sincronizarColaTrasladosSalientes } from '../utils/cloudBranchClient';
 
 /**
@@ -93,17 +93,15 @@ export default function Sync() {
     const [enviandoCola, setEnviandoCola] = React.useState(false);
 
     React.useEffect(() => {
-        if (localBranchSetting?.value) {
-            setLocalBranchInput(localBranchSetting.value);
-        } else {
-            setLocalBranchInput(SUCURSAL_LOCAL_DEFAULT);
-        }
+        // Sin nombre guardado el campo queda vacío: proponer el de la principal haría
+        // que una sucursal lo guarde sin querer y pueda publicar su stock en la web.
+        setLocalBranchInput(localBranchSetting?.value || '');
     }, [localBranchSetting]);
 
     const handleGuardarSucursalLocal = async () => {
         setGuardandoSucursal(true);
         try {
-            const saved = await guardarSucursalLocal(localBranchInput || SUCURSAL_LOCAL_DEFAULT);
+            const saved = await guardarSucursalLocal(localBranchInput);
             setLocalBranchInput(saved);
             showMsg('success', `Identidad de esta tienda guardada: ${saved}`);
         } catch (err) {
@@ -740,7 +738,7 @@ export default function Sync() {
                             <button
                                 type="button"
                                 onClick={handleGuardarSucursalLocal}
-                                disabled={guardandoSucursal}
+                                disabled={guardandoSucursal || !localBranchInput.trim()}
                                 className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-black uppercase disabled:opacity-50"
                             >
                                 {guardandoSucursal ? 'Guardando...' : 'Guardar'}
